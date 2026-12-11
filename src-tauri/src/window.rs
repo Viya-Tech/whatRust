@@ -2067,6 +2067,11 @@ pub fn show_active(app: &AppHandle) {
         crate::lock::show_lock_window(app);
         return;
     }
+    // Project Signal: the main window is the app; show it as it is.
+    if app.get_window("main").is_some() {
+        crate::sessions::show_main_window(app);
+        return;
+    }
     // Menu-bar mode: the panel is the app.
     #[cfg(target_os = "macos")]
     if crate::menubar::enabled(app) {

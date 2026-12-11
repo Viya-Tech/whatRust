@@ -161,7 +161,7 @@ pub fn initialize(app: &AppHandle, hidden: bool) -> tauri::Result<Window> {
     }
     let icon = crate::appicon::current(app);
     let w = WindowBuilder::new(app, "main")
-        .title("whatRust")
+        .title("Project Signal")
         .background_color(tauri::utils::config::Color(22, 23, 23, 255))
         .inner_size(1100., 800.)
         .min_inner_size(560., 480.)
@@ -172,10 +172,19 @@ pub fn initialize(app: &AppHandle, hidden: bool) -> tauri::Result<Window> {
     crate::appicon::set_taskbar_icon(&w, &icon);
     #[cfg(windows)]
     install_menu(app, &w)?;
-    let shell = WebviewBuilder::new("shell-main", WebviewUrl::App("shell.html".into()))
-        .initialization_script(crate::i18n::init_script())
-        .data_directory(app.path().app_data_dir()?.join("management"))
-        .on_navigation(crate::integration::local_url);
+    // Project Signal: the main view is the live web app. Its own pages load
+    // here; any other link opens in the default browser.
+    let nav = app.clone();
+    let shell = WebviewBuilder::new("shell-main", WebviewUrl::External(crate::projectsignal::url()))
+        .initialization_script(crate::projectsignal::init_script())
+        .data_directory(app.path().app_data_dir()?.join("projectsignal"))
+        .on_navigation(move |url| {
+            if crate::projectsignal::is_ours(url) || crate::integration::local_url(url) {
+                return true;
+            }
+            crate::opener::open_url(&nav, url.clone());
+            false
+        });
     let shell_view = w.add_child(
         shell,
         tauri::LogicalPosition::new(0., 0.),
@@ -319,7 +328,7 @@ fn install_menu(app: &AppHandle, w: &Window) -> tauri::Result<()> {
     let reload = MenuItemBuilder::with_id("app.reload", tr("Recarregar conta")).build(app)?;
     let lock = MenuItemBuilder::with_id("app.lock", tr("Bloquear")).build(app)?;
     let quit = MenuItemBuilder::with_id("app.quit", tr("Sair do whatRust")).build(app)?;
-    let submenu = SubmenuBuilder::new(app, "whatRust")
+    let submenu = SubmenuBuilder::new(app, "Project Signal")
         .items(&[&accounts, &settings, &back, &privacy, &reload, &lock, &quit])
         .build()?;
     let menu = MenuBuilder::new(app).item(&submenu).build()?;
@@ -447,6 +456,9 @@ fn activate_on_main(app: &AppHandle, label: &str) {
         crate::lock::show_lock_window(app);
         return;
     }
+    // Project Signal: brought forward from a notification or the tray, so
+    // ask the page to open its WhatsApp view (no-op when already open).
+    crate::projectsignal::request_open(app);
     if app.get_webview(label).is_none() {
         // Switched to an account the staggered startup has not built yet.
         let account = accounts::id_from_label(label).and_then(|id| {
@@ -519,7 +531,7 @@ pub fn window_title(app: &AppHandle, label: &str) -> String {
         .filter(|a| Some(a.id.as_str()) != shown)
         .collect();
     others.sort_by_key(|a| a.order);
-    let mut title = format!("whatRust — {name}");
+    let mut title = format!("Project Signal — {name}");
     for a in others {
         if let Some(n) = unread
             .get(&a.id)
@@ -574,7 +586,11 @@ fn layout_on_main(app: &AppHandle, parent: &str) {
         if !visible {
             set_view_visible(app, &view, false);
         } else if label.starts_with("wa-") {
-            if !panel_open && active.as_deref() == Some(label.as_str()) {
+            // Project Signal: WhatsApp is on screen only while its page is open.
+            if !panel_open
+                && crate::projectsignal::shown(app)
+                && active.as_deref() == Some(label.as_str())
+            {
                 set_view_visible(app, &view, true);
             } else {
                 set_view_visible(app, &view, false);
@@ -608,12 +624,12 @@ fn layout_on_main(app: &AppHandle, parent: &str) {
         let is_account = label.starts_with("wa-");
         let y = if is_account { offset } else { 0 };
         let shell = label.starts_with("shell-");
-        let height = if shell && active.is_some() {
-            offset.max(1)
-        } else {
-            size.height.saturating_sub(y).max(1)
+        // Project Signal: the page always fills the window, and WhatsApp sits
+        // on the area the page reported (whole window until it has).
+        let geometry = match (is_account, crate::projectsignal::bounds(app, scale)) {
+            (true, Some(b)) => b,
+            _ => (0, y as i32, size.width.max(1), size.height.saturating_sub(y).max(1)),
         };
-        let geometry = (0, y as i32, size.width.max(1), height);
         let changed = state(app)
             .applied_bounds
             .lock()
@@ -632,11 +648,14 @@ fn layout_on_main(app: &AppHandle, parent: &str) {
             }
         }
         if shell {
-            let theme = page_theme(app, active.as_deref());
-            if let Ok(json) = serde_json::to_string(&theme) {
-                let _=v.eval(format!("if(document.documentElement&&document.documentElement.dataset.theme!=={json})document.documentElement.dataset.theme={json}"));
+            // whatRust's own shell page only: Project Signal keeps its own theme.
+            if v.url().is_ok_and(|u| crate::integration::local_url(&u)) {
+                let theme = page_theme(app, active.as_deref());
+                if let Ok(json) = serde_json::to_string(&theme) {
+                    let _=v.eval(format!("if(document.documentElement&&document.documentElement.dataset.theme!=={json})document.documentElement.dataset.theme={json}"));
+                }
             }
-            if visible && !panel_open && (active.is_none() || offset > 0) {
+            if visible && !panel_open {
                 set_view_visible(app, &v, true);
             } else {
                 set_view_visible(app, &v, false);
@@ -1029,9 +1048,9 @@ pub fn toggle(app: &AppHandle) {
         crate::lock::show_lock_window(app);
         return;
     }
-    let label = app.state::<ActiveAccount>().lock().unwrap().clone();
-    if let Some(v) = app.get_webview(&label) {
-        let w = v.window();
+    // Project Signal: the shortcut shows or hides the main window as it is;
+    // it never opens WhatsApp by itself.
+    if let Some(w) = app.get_window("main") {
         if w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) {
             let c = crate::applock::load(app);
             if c.should_lock_on_hide() {
@@ -1041,10 +1060,25 @@ pub fn toggle(app: &AppHandle) {
                 layout(app, w.label());
             }
         } else {
-            activate(app, &label);
+            show_main_window(app);
         }
+        return;
+    }
+    let label = app.state::<ActiveAccount>().lock().unwrap().clone();
+    if app.get_webview(&label).is_some() {
+        activate(app, &label);
     } else {
         crate::window::show_active(app);
+    }
+}
+
+/// Bring the Project Signal window forward without changing what it shows.
+pub fn show_main_window(app: &AppHandle) {
+    if let Some(w) = app.get_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        layout(app, "main");
     }
 }
 pub fn restore_pending(app: &AppHandle) {

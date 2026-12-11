@@ -7,6 +7,11 @@ fn main() {
     // the unread badge (issues #3, #32). See src/ipc_acl_tests.rs.
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
+            // Project Signal page (the main view)
+            "ps_whatsapp_show",
+            "ps_whatsapp_bounds",
+            "ps_whatsapp_hide",
+            "ps_whatsapp_state",
             // WhatsApp page (bridge.js)
             "integration_state",
             "report_integration",

@@ -1,8 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "whatRust",
+  "productName": "Project Signal",
+  "mainBinaryName": "project-signal",
   "version": "0.7.1",
-  "identifier": "com.karem.whatrust",
+  "identifier": "tech.projectsignal.desktop",
   "build": {
     "frontendDist": "../settings-ui"
   },
@@ -16,9 +17,9 @@
   "plugins": {
     "deep-link": {
       "desktop": {
-        "name": "WhatsApp link",
+        "name": "Project Signal link",
         "schemes": [
-          "whatsapp"
+          "projectsignal"
         ]
       }
     }
@@ -63,7 +64,7 @@
           "PortugueseBR"
         ],
         "installMode": "currentUser",
-        "startMenuFolder": "whatRust",
+        "startMenuFolder": "Project Signal",
         "template": "windows/installer.nsi"
       }
     }

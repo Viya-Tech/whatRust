@@ -2,6 +2,11 @@
 # plugin:notification commands. Defining this manifest also opts LOCAL windows
 # into ACL checks, so preserve their separate settings and unlock permissions.
 [[permission]]
+identifier = "allow-projectsignal-bridge"
+description = "Let the Project Signal web app show, place and hide the WhatsApp view, and read its unread count."
+commands.allow = ["ps_whatsapp_show", "ps_whatsapp_bounds", "ps_whatsapp_hide", "ps_whatsapp_state"]
+
+[[permission]]
 identifier = "allow-whatsapp-bridge"
 description = "Forward notifications, unread titles and diagnostics from WhatsApp account windows."
 commands.allow = ["notify", "notification_icon", "set_unread", "dlog", "switcher_accounts", "switch_account"]

@@ -136,6 +136,7 @@ pub fn set_unread(
 
     crate::tray::update_badge(&app, total);
     crate::tray::rebuild_menu(&app);
+    crate::projectsignal::push_unread(&app, total);
     if previous != Some(count) {
         let ui = app.clone();
         let _ = app.run_on_main_thread(move || crate::sessions::refresh_titles(&ui));

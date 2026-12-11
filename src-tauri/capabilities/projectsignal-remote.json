@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "projectsignal-remote",
+  "description": "What the Project Signal web app (the main view) may call: show, place and hide the WhatsApp view, and read its unread count. Nothing else: no core:default, no settings, accounts or lock commands. Each command also checks the caller's origin in Rust (projectsignal.rs).",
+  "remote": {
+    "urls": [
+      "https://app.projectsignal.live/*",
+      "https://ps.vps.projectsignal.tech/*"
+    ]
+  },
+  "permissions": [
+    "allow-projectsignal-bridge"
+  ],
+  "webviews": [
+    "shell-main"
+  ]
+}

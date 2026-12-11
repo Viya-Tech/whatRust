@@ -28,6 +28,7 @@ mod native_icon;
 mod notif_icon;
 mod notify;
 mod opener;
+mod projectsignal;
 mod proxy;
 mod scrollbars;
 mod sessions;
@@ -215,7 +216,12 @@ pub fn run() {
         .manage(native_icon::Broker::default())
         .manage(integration::Integration::default())
         .manage(accounts::ActiveAccount::new("wa-default".into()))
+        .manage(projectsignal::Pane::default())
         .invoke_handler(tauri::generate_handler![
+            projectsignal::ps_whatsapp_show,
+            projectsignal::ps_whatsapp_bounds,
+            projectsignal::ps_whatsapp_hide,
+            projectsignal::ps_whatsapp_state,
             integration::integration_state,
             integration::report_integration,
             integration::report_message_signal,
@@ -383,10 +389,14 @@ pub fn run() {
             // CPU/disk heavy, and booting every account at once slows the one
             // the user is waiting for. The rest follow once its chat list shows
             // (integration.rs), after a safety timeout, or when switched to.
-            if let Some(account) = accounts::startup_account(&f) {
+            // Project Signal: open the main window (the web app) only. WhatsApp
+            // is built the first time its page asks for it.
+            if sessions::enabled() {
+                sessions::initialize(handle, open_hidden)?;
+            } else if let Some(account) = accounts::startup_account(&f) {
                 window::open_account_window(handle, account, open_hidden)?;
             }
-            dlog::log("startup: startup account built, others deferred");
+            dlog::log("startup: Project Signal window built, WhatsApp on demand");
             // Idle sleep (Settings → sleep_idle_hours) for single-window mode.
             if cfg!(windows) || sessions::enabled() {
                 let sleeper = handle.clone();
@@ -396,12 +406,15 @@ pub fn run() {
                     let _ = sleeper.run_on_main_thread(move || sessions::sleep_idle(&ui));
                 });
             }
-            let deferred = handle.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(window::DEFERRED_ACCOUNTS_TIMEOUT);
-                let ui = deferred.clone();
-                let _ = deferred.run_on_main_thread(move || window::open_deferred_accounts(&ui));
-            });
+            // Project Signal: other accounts are not built in the background.
+            if !sessions::enabled() {
+                let deferred = handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(window::DEFERRED_ACCOUNTS_TIMEOUT);
+                    let ui = deferred.clone();
+                    let _ = deferred.run_on_main_thread(move || window::open_deferred_accounts(&ui));
+                });
+            }
             // tao's content view must not re-interpret keys the webview left
             // unhandled (issue #73); needs a tao window to exist.
             #[cfg(target_os = "macos")]
@@ -409,7 +422,8 @@ pub fn run() {
             #[cfg(windows)]
             ui_health::start(handle);
             tray::setup(handle)?;
-            update_service::start(handle);
+            // Project Signal: whatRust's updater would install whatRust's own
+            // releases over this app, so it stays off until we publish ours.
             memory::start(handle);
             // Let setup return before accessing tray/window APIs again. This
             // avoids waiting on the Windows UI loop while it is being created.
@@ -466,7 +480,7 @@ pub fn run() {
             Ok(())
         })
         .build(context)
-        .expect("error while building whatRust")
+        .expect("error while building Project Signal")
         .run(|_app_handle, _event| {
             // Give restyled panels their real geometry back before the exit
             // saves window state. The tray Quit path does the same.
