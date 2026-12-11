@@ -46,7 +46,9 @@ pub struct Pane(Mutex<PaneState>);
 #[derive(Default, Clone, Copy)]
 struct PaneState {
     shown: bool,
-    /// x, y, width, height in CSS pixels of the Project Signal page.
+    /// x, y, width, height in physical pixels of the window's client area: the
+    /// page sends its CSS rectangle times `devicePixelRatio`, which already
+    /// includes both the screen's scale and the page's zoom.
     rect: Option<(f64, f64, f64, f64)>,
 }
 
@@ -63,14 +65,14 @@ pub fn shown(app: &AppHandle) -> bool {
     pane(app).shown
 }
 
-/// The WhatsApp view's bounds in physical pixels, from the page's rectangle.
-pub fn bounds(app: &AppHandle, scale: f64) -> Option<(i32, i32, u32, u32)> {
+/// The WhatsApp view's bounds in physical pixels, as the page reported them.
+pub fn bounds(app: &AppHandle) -> Option<(i32, i32, u32, u32)> {
     let (x, y, w, h) = pane(app).rect?;
     Some((
-        (x * scale).round() as i32,
-        (y * scale).round() as i32,
-        ((w * scale).round() as u32).max(1),
-        ((h * scale).round() as u32).max(1),
+        x.round() as i32,
+        y.round() as i32,
+        (w.round() as u32).max(1),
+        (h.round() as u32).max(1),
     ))
 }
 

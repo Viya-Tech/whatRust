@@ -626,7 +626,7 @@ fn layout_on_main(app: &AppHandle, parent: &str) {
         let shell = label.starts_with("shell-");
         // Project Signal: the page always fills the window, and WhatsApp sits
         // on the area the page reported (whole window until it has).
-        let geometry = match (is_account, crate::projectsignal::bounds(app, scale)) {
+        let geometry = match (is_account, crate::projectsignal::bounds(app)) {
             (true, Some(b)) => b,
             _ => (0, y as i32, size.width.max(1), size.height.saturating_sub(y).max(1)),
         };
